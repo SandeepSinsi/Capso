@@ -45,6 +45,7 @@ public actor R2Destination: ShareDestination {
     }
 
     public func upload(file: URL, key: String, contentType: String) async throws -> URL {
+        let objectKey = config.objectKey(for: key)
         // TODO(v2): stream large files via AWSPayload.stream — current path loads the
         // entire file into memory, which is fine for screenshots (~500KB) but pins
         // RAM proportional to file size for screen recordings (10MB–1GB+).
@@ -56,7 +57,7 @@ public actor R2Destination: ShareDestination {
                     body: .init(bytes: data),
                     bucket: self.config.bucket,
                     contentType: contentType,
-                    key: key
+                    key: objectKey
                 ))
             } catch let error as S3ErrorType {
                 throw self.map(error)
@@ -67,17 +68,15 @@ public actor R2Destination: ShareDestination {
             }
 
             // The public URL is constructed from the user-configured prefix, not from S3 response.
-            let parts = key.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
-            let id = String(parts[0])
-            let ext = parts.count > 1 ? String(parts[1]) : ""
-            return ShareConfig.composePublicURL(prefix: self.config.urlPrefix, id: id, ext: ext)
+            return self.config.publicURL(forObjectKey: objectKey)
         }
     }
 
     public func delete(key: String) async throws {
+        let objectKey = config.objectKey(for: key)
         try await withClient { s3 in
             do {
-                _ = try await s3.deleteObject(.init(bucket: self.config.bucket, key: key))
+                _ = try await s3.deleteObject(.init(bucket: self.config.bucket, key: objectKey))
             } catch let error as S3ErrorType {
                 throw self.map(error)
             } catch let error as AWSResponseError {
